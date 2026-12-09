@@ -1,0 +1,385 @@
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Kytička pro tebe</title>
+<meta name="claude:search" content="Interaktivní animovaná kytička z pivoněk a hortenzií na noční růžové obloze, vedle sedí roztomilá černá kočička s velkýma očima. Za květiny se dá tahat, pohupují se ve větru a po ťuknutí se z nich rozletí srdíčka a vyjede animovaný ručně psaný nápis Love you. Romantické přáníčko, digitální kytice, valentýnka.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Great+Vibes&family=Quicksand:wght@500;600&display=swap&subset=latin-ext" rel="stylesheet">
+<style>
+/* VOICE: něžný, hravý, intimní
+   IDEA: živá kytice v papírovém kornoutu v teplé noci, vedle hlídá černá kočička
+   PICTURE: celoobrazovkový canvas s kyticí a kočičkou, které reagují na dotek
+   COLOUR and TYPE: švestková noc, pudrově růžová + modrofialová, Great Vibes + Quicksand
+   LAYOUT: kytice uprostřed, kočička vpravo u kornoutu, nápis nahoře, nápověda dole */
+:root{color-scheme:dark;--bg:#170812;--ink:#ffe9f0;--rose:#ff7aa2}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);overflow:hidden;font:16px/1.5 Quicksand,system-ui,sans-serif;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none}
+canvas{position:fixed;inset:0;width:100%;height:100%;touch-action:none;cursor:grab}
+canvas.grab{cursor:grabbing}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<canvas id="c" aria-label="Animovaná kytička a kočička – zatáhni nebo ťukni"></canvas>
+
+<style>
+#msg{position:fixed;left:0;right:0;top:max(4vh,18px);display:grid;justify-items:center;pointer-events:none;opacity:0;transition:opacity .6s}
+#msg.show{opacity:1}
+#msg h1{margin:0;font:400 clamp(64px,15vw,150px)/1.1 "Great Vibes",cursive;white-space:nowrap;filter:drop-shadow(0 0 18px rgba(255,90,140,.55)) drop-shadow(0 4px 2px rgba(60,0,30,.6))}
+.ch{display:inline-block;opacity:0;transform:translateY(.5em) scale(.3) rotate(-14deg);background:linear-gradient(100deg,#ffc2d4 0%,#fff 25%,#ff6f98 50%,#ffd6e2 75%,#ffc2d4 100%);background-size:300% 100%;-webkit-background-clip:text;background-clip:text;color:transparent;padding:0 .04em}
+.sp{width:.28em}
+#msg.show .ch{animation:pop .95s cubic-bezier(.2,1.7,.4,1) forwards calc(var(--i)*95ms),shim 4s linear infinite,bob 3.2s ease-in-out infinite calc(var(--i)*95ms + 1s)}
+@keyframes pop{0%{opacity:0;transform:translateY(.5em) scale(.3) rotate(-14deg);filter:blur(8px)}60%{opacity:1;filter:blur(0)}100%{opacity:1;transform:none;filter:blur(0)}}
+@keyframes shim{to{background-position:-300% 0}}
+@keyframes bob{0%,100%{translate:0 0}50%{translate:0 -6px}}
+#msg svg{width:clamp(120px,26vw,230px);height:auto;margin-top:-.4em;overflow:visible}
+#msg path{fill:none;stroke:#ff7aa2;stroke-width:3;stroke-linecap:round;stroke-dasharray:420;stroke-dashoffset:420;filter:drop-shadow(0 0 6px #ff5a8c)}
+#msg.show path{transition:stroke-dashoffset 1.6s ease .9s;stroke-dashoffset:0}
+</style>
+<div id="msg" aria-live="polite">
+  <h1 id="txt"></h1>
+  <svg viewBox="0 0 240 60"><path d="M10 40 C60 40 80 10 110 22 C122 27 120 42 110 42 C100 42 98 27 110 22 C122 17 134 26 120 46 C140 26 150 34 130 52 M128 50 C170 44 200 36 232 34"/></svg>
+</div>
+
+<style>
+#hint{position:fixed;left:50%;bottom:max(18px,3vh);translate:-50% 0;padding:10px 18px;border-radius:999px;background:rgba(255,200,220,.1);border:1px solid rgba(255,200,220,.22);backdrop-filter:blur(6px);font-size:14px;font-weight:600;letter-spacing:.01em;color:#ffd9e5;white-space:nowrap;transition:opacity .8s;pointer-events:none;animation:hint 2.4s ease-in-out infinite}
+#hint.off{opacity:0}
+@keyframes hint{50%{translate:-50% -4px}}
+</style>
+<div id="hint">Zatáhni za kytičku · pohlaď kočičku</div>
+
+<script>
+{
+const cv=document.getElementById('c'),msg=document.getElementById('msg'),hint=document.getElementById('hint');
+let x=cv.getContext('2d');
+const TEXT='Love you';
+document.getElementById('txt').innerHTML=[...TEXT].map((c,i)=>c===' '?'<span class="ch sp"> </span>':`<span class="ch" style="--i:${i}">${c}</span>`).join('');
+
+let W,H,S,dpr,cx,baseY,piv;
+const resize=()=>{dpr=Math.min(devicePixelRatio||1,2);W=innerWidth;H=innerHeight;cv.width=W*dpr;cv.height=H*dpr;x.setTransform(dpr,0,0,dpr,0,0);
+  S=Math.min(W/620,H/820,1.4);cx=W/2;baseY=H*0.80;piv={x:cx,y:baseY+150*S}};
+addEventListener('resize',resize);resize();
+
+// t: peony = rozkvetlá pivoňka, bud = poupě pivoňky, hyd = hortenzie
+const F=[
+ {a0:-0.64,L:245,t:'hyd',c:'#7f93e8'},
+ {a0:0.60,L:250,t:'hyd',c:'#8f8ce6'},
+ {a0:-0.40,L:330,t:'peony',c:'#f4a6bc'},
+ {a0:0.38,L:320,t:'hyd',c:'#8aa3ee'},
+ {a0:-0.18,L:390,t:'peony',c:'#f7b4c7'},
+ {a0:0.19,L:380,t:'peony',c:'#f29db5'},
+ {a0:0.00,L:435,t:'hyd',c:'#8597ea'},
+ {a0:-0.04,L:290,t:'peony',c:'#f9bfcf'},
+ {a0:0.11,L:300,t:'bud',c:'#f6bccb'},
+ {a0:-0.29,L:268,t:'bud',c:'#f3b0c3'},
+].sort((a,b)=>b.L-a.L).map((f,i)=>({...f,b:0,v:0,ph:Math.random()*6,gr:0,dl:0.15+i*0.15,sc:1,hx:0,hy:0,hr:0,img:null}));
+const byA=[...F].sort((a,b)=>a.a0-b.a0);
+let g=0,gv=0,gT=0,t=0,love=0;
+const P=[],motes=Array.from({length:70},()=>({x:Math.random(),y:Math.random(),r:Math.random()*1.6+.4,s:Math.random()*.012+.004,p:Math.random()*6}));
+
+const lerp=(a,b,k)=>a+(b-a)*k,cl=(v,a,b)=>Math.max(a,Math.min(b,v));
+const eo=k=>1-Math.pow(1-k,3),eb=k=>{const c=1.9;k=cl(k,0,1);return 1+(c+1)*Math.pow(k-1,3)+c*Math.pow(k-1,2)};
+// barvy jako pole [r,g,b]
+const hx=h=>{const n=parseInt(h.slice(1),16);return[n>>16,n>>8&255,n&255]};
+const mixA=(a,b,k)=>a.map((v,i)=>v+(b[i]-v)*k);
+const lit=(a,k)=>mixA(a,k<0?[0,0,0]:[255,255,255],Math.min(1,Math.abs(k)));
+const rgb=(a,al=1)=>`rgba(${a.map(v=>Math.round(cl(v,0,255))).join(',')},${al})`;
+let seed=1;const rnd=()=>(seed=seed*16807%2147483647)/2147483647;
+
+// ---------- květy: každá hlava se jednou vykreslí do vlastního plátna ----------
+const HN=120,HO=82,HR=4;
+function bake(f){const c=document.createElement('canvas');c.width=c.height=HN*HR;const o=x;x=c.getContext('2d');
+  x.scale(HR,HR);x.translate(HN/2,HO);seed=1+Math.floor(f.ph*1e6)%2147483000;
+  (f.t==='peony'?peonyB:f.t==='bud'?budB:hydB)(hx(f.c));x=o;f.img=c}
+
+// zaoblený okvětní lístek s lehce zvlněným okrajem, roste od (0,0) nahoru
+function petalPath(w,h,wav){x.beginPath();x.moveTo(-w*.25,0);x.bezierCurveTo(-w*.9,-h*.25,-w*1.05,-h*.8,-w*.55,-h*.97);
+  x.quadraticCurveTo(-w*.25,-h*(1.06+wav),0,-h*.98);x.quadraticCurveTo(w*.28,-h*(1.08-wav),w*.55,-h*.96);
+  x.bezierCurveTo(w*1.05,-h*.8,w*.9,-h*.25,w*.25,0);x.closePath()}
+// měkké světlo zleva shora + stín dole, jen na už nakreslené pixely
+function light(cy,R){x.globalCompositeOperation='source-atop';const gr=x.createRadialGradient(-R*.45,cy-R*.55,2,0,cy,R*1.35);
+  gr.addColorStop(0,'rgba(255,255,255,.2)');gr.addColorStop(.5,'rgba(255,255,255,0)');gr.addColorStop(1,'rgba(45,0,35,.32)');
+  x.fillStyle=gr;x.fillRect(-60,-90,120,140);x.globalCompositeOperation='source-over'}
+
+function peonyB(C){
+  const cy=-22,L=k=>rgb(lit(C,k));
+  const pet=(w,h,c0,c1,wav)=>{const gr=x.createLinearGradient(0,0,0,-h);gr.addColorStop(0,c0);gr.addColorStop(1,c1);x.fillStyle=gr;petalPath(w,h,wav);x.fill();
+    x.strokeStyle=rgb(lit(C,-0.3),.4);x.lineWidth=.5;x.stroke()};
+  // kalich
+  x.fillStyle='#3d7a3f';x.beginPath();x.ellipse(0,2,7,5,0,0,7);x.fill();
+  // zadní vějíř velkých lístků
+  for(let k=0;k<11;k++){const a=-1.75+k*.35+(rnd()-.5)*.12,w=12+rnd()*3,h=29+rnd()*5;x.save();x.translate(0,cy+6);x.rotate(a);
+    pet(w,h,L(-0.2),L(0.24),(rnd()-.5)*.08);
+    x.strokeStyle=rgb(lit(C,0.4),.3);x.lineWidth=.45;for(const vx of[-3,0,3]){x.beginPath();x.moveTo(vx*.4,-4);x.quadraticCurveTo(vx,-h*.5,vx*1.2,-h*.85);x.stroke()}
+    x.restore()}
+  // hloubka středu
+  const dg=x.createRadialGradient(0,cy-3,2,0,cy-3,21);dg.addColorStop(0,L(-0.05));dg.addColorStop(1,L(-0.35));x.fillStyle=dg;x.beginPath();x.ellipse(0,cy-3,21,14,0,0,7);x.fill();
+  // nahloučené pomačkané vnitřní lístky
+  const pts=[];for(let i=0;i<56;i++){const r=Math.sqrt(rnd()),th=rnd()*6.283;pts.push({x:Math.cos(th)*r*18,y:cy-1+Math.sin(th)*r*12,r})}
+  pts.sort((a,b)=>a.y-b.y);
+  pts.forEach(p=>{x.save();x.translate(p.x,p.y+4);x.rotate(p.x*.045+(rnd()-.5)*1.1);
+    pet(4.5+rnd()*3.5,7+rnd()*5,L(0.02+rnd()*.12),L(0.5+(1-p.r)*.25),(rnd()-.5)*.18);x.restore()});
+  // přední lístky tvořící nízkou misku – střed zůstává vidět
+  [-1.25,1.25,-0.7,0.7,-0.15,0.2].forEach(a=>{const w=13+rnd()*3,h=15+rnd()*3-Math.abs(a)*1.5;x.save();x.translate(Math.sin(a)*8,4);x.rotate(a*.85);
+    pet(w,h,L(-0.1),L(0.36),(rnd()-.5)*.12);
+    const gr=x.createLinearGradient(0,0,0,-h);gr.addColorStop(0,rgb(mixA(C,[214,40,98],.3),.28));gr.addColorStop(.55,'rgba(0,0,0,0)');x.fillStyle=gr;petalPath(w,h,0);x.fill();
+    x.strokeStyle='rgba(255,255,255,.4)';x.lineWidth=.8;x.beginPath();x.moveTo(-w*.5,-h*.94);x.quadraticCurveTo(0,-h*1.03,w*.5,-h*.94);x.stroke();
+    x.restore()});
+  light(cy,36);
+}
+function budB(C){
+  const cy=-12,L=k=>rgb(lit(C,k));
+  const gr=x.createRadialGradient(-4,cy-5,1,0,cy,14);gr.addColorStop(0,L(0.55));gr.addColorStop(.7,L(0.05));gr.addColorStop(1,L(-0.22));
+  x.fillStyle=gr;x.beginPath();x.ellipse(0,cy,11,12.5,0,0,7);x.fill();
+  // překrývající se okraje lístků
+  x.strokeStyle=rgb(lit(C,-0.28),.5);x.lineWidth=.7;
+  for(let i=0;i<5;i++){const a=-2.8+i*1.05+rnd()*.3;x.beginPath();x.arc(Math.cos(a)*4,cy+Math.sin(a)*4,9,a+.9,a+2.3);x.stroke()}
+  // karmínové tahy na okrajích (jako na fotce)
+  x.strokeStyle='rgba(196,28,68,.6)';x.lineCap='round';
+  for(let i=0;i<8;i++){const a=rnd()*6.28,r=9+rnd()*2,px=Math.cos(a)*r,py=cy+Math.sin(a)*r*1.1;x.lineWidth=.8+rnd()*.8;x.beginPath();x.moveTo(px,py);x.lineTo(px*.8,cy+(py-cy)*.8);x.stroke()}
+  // kališní lístky
+  [-1,1,0].forEach(s=>{x.save();x.rotate(s*.6);x.fillStyle=s?'#4c8a46':'#3f7d3d';x.beginPath();x.moveTo(-4,1);x.quadraticCurveTo(-6,-8,0,-13+Math.abs(s)*2);x.quadraticCurveTo(6,-8,4,1);x.closePath();x.fill();x.restore()});
+  light(cy,16);
+}
+function bigLeaf(Ln,w){const gr=x.createLinearGradient(-w,0,w,0);gr.addColorStop(0,'#2c6431');gr.addColorStop(1,'#4f9a50');x.fillStyle=gr;x.beginPath();x.moveTo(0,0);
+  const N=20;for(let i=1;i<=N;i++){const k=i/N,ww=w*Math.sin(Math.PI*Math.pow(k,.85));x.lineTo(-(ww+(i%2?1.4:0)),-Ln*k)}
+  for(let i=N-1;i>=0;i--){const k=i/N,ww=w*Math.sin(Math.PI*Math.pow(k,.85));x.lineTo(ww+(i%2?1.4:0),-Ln*k)}
+  x.closePath();x.fill();
+  x.strokeStyle='rgba(200,240,190,.3)';x.lineWidth=.7;x.beginPath();x.moveTo(0,0);x.lineTo(0,-Ln*.92);x.stroke();
+  x.lineWidth=.45;for(let i=1;i<6;i++){const y0=-Ln*i/7;for(const s of[-1,1]){x.beginPath();x.moveTo(0,y0);x.quadraticCurveTo(s*w*.4,y0-3,s*w*.75,y0-6);x.stroke()}}}
+function hydB(C){
+  const cy=-24,R=27,lav=[176,150,236];
+  // velké pilovité listy pod hlavou
+  [-1,1].forEach(s=>{x.save();x.translate(s*4,-2);x.rotate(s*2.05);bigLeaf(40,14);x.restore()});
+  // tmavý základ kopule = hloubka mezi kvítky
+  const dg=x.createRadialGradient(-6,cy-6,3,0,cy,R+4);dg.addColorStop(0,rgb(lit(C,-0.3)));dg.addColorStop(1,rgb(lit(C,-0.68)));
+  x.fillStyle=dg;x.beginPath();x.ellipse(0,cy,R-1,R*.85,0,0,7);x.fill();
+  // čtyřlisté kvítky, od okraje ke středu (střed kopule je nejblíž)
+  const N=54,pts=[];for(let i=0;i<N;i++){const r=Math.sqrt((i+.5)/N),th=i*2.39996+(rnd()-.5)*.3;pts.push({px:Math.cos(th)*r*R,py:Math.sin(th)*r*R*.88,r,th})}
+  pts.sort((a,b)=>b.r-a.r);
+  pts.forEach(p=>{const col=mixA(C,lav,rnd()*.55),lv=.1-p.r*.38-(p.px+p.py)/R*.1+(rnd()-.5)*.14,cc=lit(col,lv),s=(8.2+rnd()*2)*(1-p.r*.2);
+    x.save();x.translate(p.px,cy+p.py);x.rotate(p.th);x.scale(1-.45*p.r*p.r,1);x.rotate(rnd()*6.28);
+    for(let k=0;k<4;k++){x.rotate(1.5708+(rnd()-.5)*.25);const ps=s*(.85+rnd()*.25);
+      const gr=x.createLinearGradient(0,0,0,-ps);gr.addColorStop(0,rgb(lit(cc,.5)));gr.addColorStop(.45,rgb(lit(cc,.1)));gr.addColorStop(1,rgb(cc));
+      x.fillStyle=gr;x.beginPath();x.moveTo(0,0);x.bezierCurveTo(-ps*.64,-ps*.18,-ps*.62,-ps*.82,0,-ps);x.bezierCurveTo(ps*.62,-ps*.82,ps*.64,-ps*.18,0,0);x.fill();
+      x.strokeStyle=rgb(lit(cc,-0.38),.45);x.lineWidth=.4;x.stroke();
+      x.strokeStyle=rgb(lit(cc,.55),.3);x.beginPath();x.moveTo(0,-1);x.lineTo(0,-ps*.75);x.stroke()}
+    x.fillStyle=rgb(lit(cc,.75));x.beginPath();x.arc(0,0,1.1,0,7);x.fill();
+    x.fillStyle=rgb(lit(cc,-0.2));x.beginPath();x.arc(0,0,.45,0,7);x.fill();x.restore()});
+  light(cy,R+8);
+}
+function leaf(len,col){x.fillStyle=col;x.beginPath();x.moveTo(0,0);x.quadraticCurveTo(len*.45,-len*.35,len,0);x.quadraticCurveTo(len*.45,len*.3,0,0);x.fill();
+  x.strokeStyle='rgba(255,255,255,.18)';x.lineWidth=1;x.beginPath();x.moveTo(2,0);x.lineTo(len*.85,0);x.stroke()}
+function heart(s){x.beginPath();x.moveTo(0,s*.3);x.bezierCurveTo(-s*1.1,-s*.4,-s*.45,-s*1.1,0,-s*.45);x.bezierCurveTo(s*.45,-s*1.1,s*1.1,-s*.4,0,s*.3);x.fill()}
+
+// ---------- geometry ----------
+const qp=(B,C,T,k)=>({x:(1-k)*(1-k)*B.x+2*(1-k)*k*C.x+k*k*T.x,y:(1-k)*(1-k)*B.y+2*(1-k)*k*C.y+k*k*T.y});
+const qa=(B,C,T,k)=>{const dx=2*(1-k)*(C.x-B.x)+2*k*(T.x-C.x),dy=2*(1-k)*(C.y-B.y)+2*k*(T.y-C.y);return Math.atan2(dx,-dy)};
+function geo(f){const B={x:cx,y:baseY},L=f.L*S*eo(cl(f.gr,0,1)),a=f.a0+f.b;
+  const C={x:B.x+Math.sin(f.a0+f.b*.3)*L*.55,y:B.y-Math.cos(f.a0+f.b*.3)*L*.55},T={x:B.x+Math.sin(a)*L,y:B.y-Math.cos(a)*L};return{B,C,T}}
+const toLocal=(px,py)=>{const c=Math.cos(-g),s=Math.sin(-g),dx=px-piv.x,dy=py-piv.y;return{x:piv.x+dx*c-dy*s,y:piv.y+dx*s+dy*c}};
+
+// ---------- kočička ----------
+const cat={tilt:0,tv:0,tx:0,ty:0,blinkT:0,nextBlink:2.5,dbl:0,ears:[0,0],nextEar:3,happy:0,jt:-1,sq:0,sv:0,ex:0,dil:0,slow:0,swT:-1,swCd:0,cur:0,curS:1,nextCur:6,X:0,Y:0,hX:0,hY:0,cs:1};
+function catUpd(dt){const c=cat;c.cs=S*1.3;c.X=cx+178*S;c.Y=piv.y-2*S;c.hX=c.X;c.hY=c.Y-62*c.cs;
+  // kam se dívá: na prst / myš, při lásce na kytici, jinak se rozhlíží
+  let tx,ty;
+  if(ptr.in||drag){tx=ptr.x-c.hX;ty=ptr.y-c.hY}
+  else if(love>.2){tx=cx-c.hX;ty=baseY-250*S-c.hY}
+  else{tx=Math.sin(t*.37)*120+Math.sin(t*.13)*80;ty=Math.sin(t*.29)*40-20}
+  const d=Math.hypot(tx,ty)||1,m=Math.min(1,d/220);c.tx=lerp(c.tx,tx/d*m,Math.min(1,dt*7));c.ty=lerp(c.ty,ty/d*m,Math.min(1,dt*7));
+  // zvědavé naklonění hlavy
+  c.nextCur-=dt;if(c.nextCur<0){c.cur=1;c.curS=Math.random()<.5?-1:1;c.nextCur=6+Math.random()*7}
+  c.cur=Math.max(0,c.cur-dt*.45);
+  const tg=c.tx*.2+Math.sin(t*.6)*.035+c.curS*.3*Math.sin(Math.PI*c.cur);
+  c.tv+=(55*(tg-c.tilt)-7*c.tv)*dt;c.tilt+=c.tv*dt;
+  // mrkání (občas dvojité)
+  c.nextBlink-=dt;if(c.nextBlink<0){c.blinkT=1e-4;c.nextBlink=2+Math.random()*4;if(Math.random()<.25)c.dbl=1}
+  if(c.blinkT>0){c.blinkT+=dt;if(c.blinkT>.2){c.blinkT=0;if(c.dbl){c.dbl=0;c.nextBlink=.1}}}
+  // cukání oušek
+  c.nextEar-=dt;if(c.nextEar<0){c.ears[Math.random()*2|0]=1;c.nextEar=2.5+Math.random()*5}
+  c.ears=c.ears.map(e=>Math.max(0,e-dt*2.6));
+  c.happy=Math.max(0,c.happy-dt*.5);c.ex=Math.max(0,c.ex-dt*.35);c.slow=Math.max(0,c.slow-dt*.45);
+  if(love>.95)c.slow=1;
+  // výskok a pružné doskočení
+  if(c.jt>=0){c.jt+=dt;if(c.jt>.5){c.jt=-1;c.sv=-3.2}}
+  c.sv+=(-150*c.sq-7*c.sv)*dt;c.sq+=c.sv*dt;
+  // lovecký režim: rychlý pohyb poblíž = velké zornice, mávání ocasem, plácnutí tlapkou
+  const pd=ptr.in?Math.hypot(ptr.x-c.X,ptr.y-(c.Y-40*c.cs)):1e9,sp=Math.hypot(ptr.vx,ptr.vy);
+  const hunt=ptr.in&&pd<260*c.cs&&sp>3?1:0;
+  c.dil=lerp(c.dil,Math.max(hunt,love*.5),Math.min(1,dt*4));if(hunt)c.ex=Math.max(c.ex,.55);
+  c.swCd-=dt;if(c.swT<0&&c.swCd<0&&ptr.in&&pd<115*c.cs&&sp>4){c.swT=0;c.swCd=1.1}
+  if(c.swT>=0){c.swT+=dt;if(c.swT>.42)c.swT=-1}
+}
+function catTap(){const c=cat;c.happy=1;c.jt=0;c.sv=4.5;c.ex=1;c.blinkT=0;
+  for(let k=0;k<8;k++)P.push(mk('heart',c.hX,c.hY-10*c.cs));
+  P.push({k:'txt',x:c.hX,y:c.hY-52*c.cs,vy:-.45,life:1.3,s:c.cs,c:'#ffe1ec'})}
+const catHit=(px,py)=>Math.hypot(px-cat.hX,py-cat.hY)<40*cat.cs||(Math.abs(px-cat.X)<32*cat.cs&&py>cat.Y-60*cat.cs&&py<cat.Y+6);
+
+function drawCat(){const c=cat,jy=c.jt>=0?Math.sin(Math.PI*c.jt/.5)*26:0,br=Math.sin(t*2.4)*.018,pur=c.happy>.3?Math.sin(t*80)*.3:0;
+  const FUR='#17121b',RIM='rgba(255,170,215,.4)';
+  x.save();x.translate(c.X,c.Y);x.scale(c.cs,c.cs);
+  x.fillStyle=`rgba(0,0,0,${.35-jy*.007})`;x.beginPath();x.ellipse(5,0,38-jy*.4,6,0,0,7);x.fill();
+  x.translate(pur,-jy);x.scale(1-c.sq*.5,1+c.sq);x.rotate(c.tilt*.1);
+  const furG=(cx0,cy0,r)=>{const gr=x.createRadialGradient(cx0-12,cy0-14,3,cx0,cy0,r);gr.addColorStop(0,'#3d2f44');gr.addColorStop(1,'#0e0b11');return gr};
+  // ocas – vlnění se šíří od kořene ke špičce
+  const e=c.ex,n=11,pts=[{x:20,y:-6}];let a=-.15;
+  for(let i=1;i<=n;i++){a+=-.2+Math.sin(t*(1.3+e*3.6)-i*.5)*(.1+e*.17)*(.4+i/n);pts.push({x:pts[i-1].x+Math.cos(a)*6.2,y:pts[i-1].y+Math.sin(a)*6.2})}
+  const tail=(col,ex)=>{x.strokeStyle=col;x.lineCap='round';x.lineJoin='round';for(let i=0;i<n;i++){x.lineWidth=9-i*.45+ex;x.beginPath();x.moveTo(pts[i].x,pts[i].y);x.lineTo(pts[i+1].x,pts[i+1].y);x.stroke()}};
+  tail(RIM,2.6);tail(FUR,0);
+  // tělíčko (malé, hruškovité) + tlapky
+  const swP=c.swT>=0?Math.sin(Math.PI*c.swT/.42):0;
+  const E=(ex0,ey0,rx,ry)=>{x.moveTo(ex0+rx,ey0);x.ellipse(ex0,ey0,rx,ry,0,0,7)};
+  const body=()=>{x.beginPath();E(0,-27,23,28*(1+br));E(14,-13,16,13);E(-9,-3,7.5,4.6);if(swP<.05)E(9,-3,7.5,4.6)};
+  x.lineWidth=2.6;x.strokeStyle=RIM;body();x.stroke();x.fillStyle=furG(0,-30,50);x.fill();
+  x.strokeStyle='rgba(255,180,220,.22)';x.lineWidth=.8;for(const px of[-11,-7]){x.beginPath();x.moveTo(px,-1);x.lineTo(px,-4);x.stroke()}
+  if(swP>=.05){const tx=lerp(9,24+c.tx*10,swP),ty=lerp(-3,-44+c.ty*10,swP);
+    x.lineCap='round';x.strokeStyle=RIM;x.lineWidth=12.6;x.beginPath();x.moveTo(7,-26);x.lineTo(tx,ty);x.stroke();
+    x.strokeStyle=FUR;x.lineWidth=10;x.stroke();
+    x.save();x.translate(tx,ty);x.rotate(-.6*swP);x.fillStyle=FUR;x.strokeStyle=RIM;x.lineWidth=1.3;x.beginPath();x.ellipse(0,0,7,5.5,0,0,7);x.stroke();x.fill();
+    x.fillStyle='#ff9fbd';x.beginPath();x.ellipse(0,1,2.6,2,0,0,7);x.fill();for(const bx of[-3.6,0,3.6]){x.beginPath();x.arc(bx,-2.6,1.2,0,7);x.fill()}x.restore()}
+  // hlava (velká, pohádková)
+  x.save();x.translate(0,-46);x.rotate(c.tilt);x.translate(c.tx*3,-16+c.ty*2+br*25);
+  const ear=sd=>{const ee=c.ears[sd<0?0:1],rot=Math.sin(ee*16)*ee*.4-c.tx*sd*.06;x.save();x.scale(sd,1);x.translate(-19,-17);x.rotate(-rot);
+    x.beginPath();x.moveTo(-13,9);x.quadraticCurveTo(-16,-14,-8,-24);x.quadraticCurveTo(2,-16,11,-6);x.closePath();
+    x.strokeStyle=RIM;x.lineWidth=2.6;x.stroke();x.fillStyle=furG(-4,-4,26);x.fill();
+    const ig=x.createLinearGradient(0,-18,0,6);ig.addColorStop(0,'rgba(255,150,185,.75)');ig.addColorStop(1,'rgba(255,150,185,.05)');
+    x.fillStyle=ig;x.beginPath();x.moveTo(-8,5);x.quadraticCurveTo(-11,-10,-7,-17);x.quadraticCurveTo(0,-11,6,-4);x.closePath();x.fill();x.restore()};
+  ear(-1);ear(1);
+  const head=()=>{x.beginPath();E(0,0,34,29);E(-19,9,17,13);E(19,9,17,13)};
+  x.strokeStyle=RIM;x.lineWidth=2.6;head();x.stroke();x.fillStyle=furG(0,0,44);x.fill();
+  // tvářičky
+  x.fillStyle=`rgba(255,110,155,${.22+c.happy*.2})`;for(const s of[-1,1]){x.beginPath();x.ellipse(s*22,13,6.5,4,0,0,7);x.fill()}
+  // oči
+  const blink=c.blinkT>0?Math.sin(Math.PI*c.blinkT/.2):0,slowLid=c.slow>0?Math.sin(Math.PI*(1-c.slow))*.8:0,lid=Math.max(blink,slowLid);
+  for(const sd of[-1,1]){const ex0=sd*14,ey0=3,rx=10.5,ry=12.5;
+    if(c.happy>.35){x.strokeStyle='#ffd6e6';x.lineWidth=2.6;x.lineCap='round';x.beginPath();x.moveTo(ex0-8,ey0+3);x.quadraticCurveTo(ex0,ey0-8,ex0+8,ey0+3);x.stroke();continue}
+    x.save();x.translate(ex0,ey0);
+    x.fillStyle='#060408';x.beginPath();x.ellipse(0,0,rx+1.4,ry+1.4,0,0,7);x.fill();
+    x.save();x.beginPath();x.ellipse(0,0,rx,ry,0,0,7);x.clip();
+    const ig=x.createRadialGradient(0,3,1,0,1,ry+1);ig.addColorStop(0,'#fff7ad');ig.addColorStop(.42,'#dbee55');ig.addColorStop(.8,'#8dbf2f');ig.addColorStop(1,'#4b7619');
+    x.fillStyle=ig;x.fillRect(-rx,-ry,rx*2,ry*2);
+    x.strokeStyle='rgba(255,255,220,.18)';x.lineWidth=.5;for(let k=0;k<14;k++){const aa=k*.449;x.beginPath();x.moveTo(Math.cos(aa)*4,Math.sin(aa)*4);x.lineTo(Math.cos(aa)*rx,Math.sin(aa)*ry);x.stroke()}
+    const px=c.tx*3.2,py=c.ty*3.6,pr=lerp(4.3,7.6,c.dil);
+    x.fillStyle='#040205';x.beginPath();x.ellipse(px,py,pr*.82,pr*1.18,0,0,7);x.fill();
+    const sh=x.createLinearGradient(0,-ry,0,-ry*.2);sh.addColorStop(0,'rgba(0,0,0,.45)');sh.addColorStop(1,'rgba(0,0,0,0)');x.fillStyle=sh;x.fillRect(-rx,-ry,rx*2,ry);
+    x.fillStyle='#fff';x.beginPath();x.arc(-3.6+px*.3,-5.6+py*.3,3.4,0,7);x.fill();
+    x.beginPath();x.arc(3.6+px*.3,4.6+py*.3,1.5,0,7);x.fill();
+    x.globalAlpha=.7;x.beginPath();x.arc(-.6+px*.3,-1.4+py*.3,.8,0,7);x.fill();x.globalAlpha=1;
+    if(lid>.01){const yb=-ry+lid*ry*2.1;x.fillStyle=FUR;x.beginPath();x.moveTo(-rx-2,-ry-2);x.lineTo(rx+2,-ry-2);x.lineTo(rx+2,yb);x.quadraticCurveTo(0,yb+4,-rx-2,yb);x.fill();
+      x.strokeStyle='#060408';x.lineWidth=1.2;x.beginPath();x.moveTo(rx+2,yb);x.quadraticCurveTo(0,yb+4,-rx-2,yb);x.stroke()}
+    x.restore();x.restore()}
+  // čumáček, pusinka, vousky
+  x.fillStyle='#ff8fb0';x.beginPath();x.moveTo(-3.2,12);x.quadraticCurveTo(0,11,3.2,12);x.quadraticCurveTo(1,15.5,0,15.6);x.quadraticCurveTo(-1,15.5,-3.2,12);x.fill();
+  x.strokeStyle='rgba(255,180,210,.65)';x.lineWidth=1.1;x.lineCap='round';
+  if(c.happy>.35){x.fillStyle='#ff6f98';x.beginPath();x.moveTo(-4,17);x.quadraticCurveTo(0,24,4,17);x.closePath();x.fill()}
+  x.beginPath();x.moveTo(0,15.6);x.quadraticCurveTo(-1,19,-5,18.4);x.moveTo(0,15.6);x.quadraticCurveTo(1,19,5,18.4);x.stroke();
+  const wt=Math.sin(t*3.1)*.04+(c.happy>.3?Math.sin(t*20)*.05:0);
+  x.strokeStyle='rgba(255,236,245,.5)';x.lineWidth=.7;
+  for(const s of[-1,1])for(let i=-1;i<=1;i++){x.save();x.translate(s*10,15);x.rotate(s*(i*.16+wt));x.beginPath();x.moveTo(0,0);x.quadraticCurveTo(s*14,-2,s*28,-1+i*2);x.stroke();x.restore()}
+  x.restore();
+  x.restore();
+}
+
+// ---------- input ----------
+const ptr={x:-999,y:-999,vx:0,vy:0,in:false};let drag=null;
+cv.addEventListener('pointerdown',e=>{cv.setPointerCapture(e.pointerId);cv.classList.add('grab');hint.classList.add('off');
+  ptr.x=e.clientX;ptr.y=e.clientY;ptr.vx=ptr.vy=0;
+  const l=toLocal(e.clientX,e.clientY);let hit=-1,best=1e9;
+  F.forEach((f,i)=>{const d=Math.hypot(l.x-f.hx,l.y-f.hy);if(d<f.hr*1.1+14&&d<best){best=d;hit=i}});
+  drag={i:hit,sx:e.clientX,sy:e.clientY,g0:g,moved:false};});
+cv.addEventListener('pointermove',e=>{if(ptr.in){ptr.vx=e.clientX-ptr.x;ptr.vy=e.clientY-ptr.y}ptr.x=e.clientX;ptr.y=e.clientY;ptr.in=true;
+  if(drag){if(Math.hypot(e.clientX-drag.sx,e.clientY-drag.sy)>7)drag.moved=true;if(drag.i<0)gT=cl(drag.g0+(e.clientX-drag.sx)*.0028,-.55,.55)}});
+const up=e=>{if(!drag)return;cv.classList.remove('grab');if(!drag.moved)tap(e.clientX,e.clientY);drag=null};
+cv.addEventListener('pointerup',up);cv.addEventListener('pointercancel',()=>{drag=null;cv.classList.remove('grab')});
+cv.addEventListener('pointerleave',()=>{ptr.in=false});
+
+let hideT;
+function tap(px,py){
+  if(catHit(px,py)){catTap();return}
+  const l=toLocal(px,py),onB=F.some(f=>Math.hypot(l.x-f.hx,l.y-f.hy)<f.hr*1.4+20)||(Math.abs(l.x-cx)<120*S&&l.y>baseY-60*S&&l.y<piv.y+10);
+  if(!onB){for(let k=0;k<10;k++)P.push(mk('spark',px,py));return}
+  msg.classList.remove('show');void msg.offsetWidth;msg.classList.add('show');love=1;
+  clearTimeout(hideT);hideT=setTimeout(()=>msg.classList.remove('show'),7000);
+  F.forEach(f=>{f.v+=(Math.random()-.5)*3;f.sc=1.25;const G=toWorld(f.hx,f.hy);for(let k=0;k<5;k++)P.push(mk('heart',G.x,G.y))});
+  gv+=(Math.random()<.5?-1:1)*1.2;for(let k=0;k<26;k++)P.push(mk('petal',Math.random()*W,-20-Math.random()*H*.4));
+}
+const toWorld=(lx,ly)=>{const c=Math.cos(g),s=Math.sin(g),dx=lx-piv.x,dy=ly-piv.y;return{x:piv.x+dx*c-dy*s,y:piv.y+dx*s+dy*c}};
+const COLS=['#f59ab3','#ff7aa2','#8fa4ee','#fbd0dc','#a796ee'];
+function mk(k,X,Y){const a=Math.random()*6.28,sp=Math.random()*3+1.5;
+  if(k==='heart')return{k,x:X,y:Y,vx:Math.cos(a)*sp,vy:Math.sin(a)*sp-3,life:1,s:(Math.random()*8+6)*S,c:COLS[Math.random()*2|0],r:(Math.random()-.5)*.6,w:Math.random()*6};
+  if(k==='petal')return{k,x:X,y:Y,vx:(Math.random()-.5),vy:Math.random()*1.2+.8,life:1,s:(Math.random()*5+5)*S,c:COLS[Math.random()*5|0],r:Math.random()*6,vr:(Math.random()-.5)*.1,w:Math.random()*6};
+  return{k,x:X,y:Y,vx:Math.cos(a)*sp*1.4,vy:Math.sin(a)*sp*1.4,life:1,s:Math.random()*2+1,c:'#ffe7ef'};
+}
+
+// ---------- loop ----------
+let last=performance.now();
+function step(now){
+  const dt=Math.min((now-last)/1000,1/30);last=now;t+=dt;love=Math.max(0,love-dt*.25);
+  // physics
+  const gk=drag&&drag.i<0?90:16;gv+=(-gk*(g-(drag&&drag.i<0?gT:Math.sin(t*.7)*.025))-2.2*gv)*dt;g+=gv*dt;
+  const L=ptr.in?toLocal(ptr.x,ptr.y):null;
+  F.forEach((f,i)=>{f.gr=Math.min(1.2,f.gr+(t>f.dl?dt*.9:0));
+    let tg=.05*Math.sin(t*1.1+f.ph)+.025*Math.sin(t*2.3+f.ph*2),k=26;
+    if(drag&&drag.i===i&&drag.moved){const l=toLocal(ptr.x,ptr.y);tg=cl(Math.atan2(l.x-cx,-(l.y-baseY))-f.a0,-1.05,1.05);k=70}
+    const j=byA.indexOf(f),nb=(byA[j-1]?byA[j-1].b-f.b:0)+(byA[j+1]?byA[j+1].b-f.b:0);
+    if(L&&!drag){const d=Math.hypot(L.x-f.hx,L.y-f.hy);if(d<f.hr*2.5+40)f.v+=cl(ptr.vx,-30,30)*.012*(1-d/(f.hr*2.5+40))}
+    f.v+=(-k*(f.b-tg)-3.2*f.v+7*nb)*dt;f.b+=f.v*dt;f.sc=lerp(f.sc,1,dt*4)});
+  catUpd(dt);
+  ptr.vx*=.8;ptr.vy*=.8;
+  draw();requestAnimationFrame(step);
+}
+function draw(){
+  // background
+  const bg=x.createRadialGradient(cx,baseY-220*S,20,cx,baseY-200*S,Math.max(W,H)*.8);
+  bg.addColorStop(0,`rgb(${74+love*40},${24+love*10},${52+love*14})`);bg.addColorStop(.55,'#24091b');bg.addColorStop(1,'#12050d');
+  x.fillStyle=bg;x.fillRect(0,0,W,H);
+  motes.forEach(m=>{m.y-=m.s*.03;if(m.y<-.02)m.y=1.02;const a=.25+.35*Math.sin(t*1.5+m.p);x.fillStyle=`rgba(255,214,228,${a})`;x.beginPath();x.arc(m.x*W+Math.sin(t*.4+m.p)*12,m.y*H,m.r,0,7);x.fill()});
+  // bouquet
+  x.save();x.translate(piv.x,piv.y);x.rotate(g);x.translate(-piv.x,-piv.y);
+  F.forEach(f=>{const{B,C,T}=geo(f);if(f.gr<=0)return;
+    x.strokeStyle='#3f8a4c';x.lineWidth=4.2*S;x.lineCap='round';x.beginPath();x.moveTo(B.x,B.y);x.quadraticCurveTo(C.x,C.y,T.x,T.y);x.stroke();
+    x.strokeStyle='rgba(170,230,160,.35)';x.lineWidth=1.2*S;x.stroke();
+    [[.42,1],[.6,-1]].forEach(([k,sd],n)=>{if(f.L<300&&n)return;const p=qp(B,C,T,k),a=qa(B,C,T,k);x.save();x.translate(p.x,p.y);x.rotate(a-Math.PI/2+sd*(.85+Math.sin(t*1.3+f.ph)*.08));x.scale(sd*S*eo(cl(f.gr,0,1)),S*eo(cl(f.gr,0,1)));leaf(34,n?'#4f9e57':'#3d8547');x.restore()});
+    const a=qa(B,C,T,1),hs=eb(cl((f.gr-.45)*1.6,0,1))*f.sc*S*(f.t==='peony'?1.15:f.t==='bud'?1:1.05);
+    const upc=(f.t==='bud'?12:22)*hs;f.hx=T.x+Math.sin(a)*upc;f.hy=T.y-Math.cos(a)*upc;f.hr=(f.t==='bud'?14:31)*hs;
+    if(hs<=.01)return;
+    if(!f.img)bake(f);
+    x.save();x.translate(T.x,T.y);x.rotate(a);x.scale(hs,hs);
+    x.shadowColor='rgba(255,80,130,'+(.16+love*.5)+')';x.shadowBlur=10+love*22;
+    x.drawImage(f.img,-HN/2,-HO,HN,HN);
+    x.restore();});
+  // wrapper
+  const w=125*S,top=baseY-55*S;
+  const wg=x.createLinearGradient(cx-w,0,cx+w,0);wg.addColorStop(0,'#e9c9b6');wg.addColorStop(.5,'#fbe8db');wg.addColorStop(1,'#d9b29c');
+  x.fillStyle=wg;x.beginPath();x.moveTo(cx-w,top);x.quadraticCurveTo(cx-w*.5,top+22*S,cx,top+6*S);x.quadraticCurveTo(cx+w*.5,top+24*S,cx+w,top);x.lineTo(cx+16*S,piv.y);x.lineTo(cx-16*S,piv.y);x.closePath();x.fill();
+  x.fillStyle='rgba(120,60,50,.18)';x.beginPath();x.moveTo(cx,top+6*S);x.lineTo(cx+w,top);x.lineTo(cx+16*S,piv.y);x.closePath();x.fill();
+  // bow
+  const by=baseY+62*S,sw=Math.sin(t*2)*.08;x.fillStyle='#e0245e';
+  [[-1],[1]].forEach(([d])=>{x.save();x.translate(cx,by);x.rotate(d*(.25+sw));x.beginPath();x.moveTo(0,0);x.bezierCurveTo(d*30*S,-26*S,d*46*S,-4*S,d*40*S,8*S);x.bezierCurveTo(d*34*S,18*S,d*12*S,10*S,0,0);x.fill();
+    x.beginPath();x.moveTo(0,0);x.quadraticCurveTo(d*14*S,30*S,d*(22+Math.sin(t*2.4+d)*4)*S,58*S);x.lineTo(d*12*S,56*S);x.quadraticCurveTo(d*6*S,30*S,0,2*S);x.fill();x.restore()});
+  x.fillStyle='#b8164a';x.beginPath();x.arc(cx,by,7*S,0,7);x.fill();
+  x.restore();
+  drawCat();
+  // particles
+  for(let i=P.length-1;i>=0;i--){const p=P[i];
+    if(p.k==='heart'){p.vy-=.02;p.vx*=.985;p.x+=p.vx+Math.sin(t*4+p.w)*.6;p.y+=p.vy*.6;p.life-=.007}
+    else if(p.k==='petal'){p.x+=p.vx+Math.sin(t*1.6+p.w)*.8;p.y+=p.vy;p.r+=p.vr;if(p.y>H+20)p.life=0;else if(p.y>H*.7)p.life-=.01}
+    else if(p.k==='txt'){p.y+=p.vy;p.life-=.012}
+    else{p.vx*=.92;p.vy*=.92;p.x+=p.vx;p.y+=p.vy;p.life-=.03}
+    if(p.life<=0){P.splice(i,1);continue}
+    x.save();x.globalAlpha=cl(p.life,0,1);x.translate(p.x,p.y);x.fillStyle=p.c;
+    if(p.k==='heart'){x.rotate(p.r);x.shadowColor=p.c;x.shadowBlur=10;heart(p.s)}
+    else if(p.k==='petal'){x.rotate(p.r);x.scale(1,.55+.45*Math.sin(t*3+p.w));x.beginPath();x.ellipse(0,0,p.s,p.s*.6,0,0,7);x.fill()}
+    else if(p.k==='txt'){x.font=`600 ${Math.round(18*p.s)}px Quicksand,sans-serif`;x.textAlign='center';x.shadowColor='#ff5a8c';x.shadowBlur=10;x.fillText('mňau ♥',0,0)}
+    else{x.beginPath();x.arc(0,0,p.s,0,7);x.fill()}
+    x.restore()}
+}
+requestAnimationFrame(step);
+}
+</script>
+</body>
+</html>
